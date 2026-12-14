@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safety Monitoring | Workplace Safety</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+    <h1>Live monitoring</h1>
+    {% for message in get_flashed_messages() %}
+        <div class="panel">{{ message }}</div>
+    {% endfor %}
+
+    <div class="panel controls">
+        <form method="POST" action="{{ url_for('monitoring.start') }}" class="controls">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="camera_id" required aria-label="Camera">
+                <option value="">Select a camera</option>
+                {% for camera in cameras %}
+                <option value="{{ camera.camera_id }}" {% if camera.camera_id == selected %}selected{% endif %}>
+                    {{ camera.camera_name }}
+                </option>
+                {% endfor %}
+            </select>
+            <button type="submit">Start monitoring</button>
+        </form>
+        <form method="POST" action="{{ url_for('monitoring.stop') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="stop">Stop monitoring</button>
+        </form>
+    </div>
+
+    <div class="panel">
+        <p>Status: <strong id="status">Checking...</strong></p>
+        <img id="feed" alt="Live camera feed" {% if running %}src="{{ url_for('monitoring.feed') }}"{% endif %}>
+    </div>
+
+    <div class="panel">
+        <h3>Latest violations for this camera</h3>
+        <ul id="alerts"></ul>
+    </div>
+</main>
+<script>
+async function refresh() {
+    try {
+        const data = await (await fetch("{{ url_for('monitoring.status') }}")).json();
+        document.getElementById("status").textContent = data.text;
+        document.getElementById("alerts").replaceChildren(...data.alerts.map(text => {
+            const item = document.createElement("li");
+            item.textContent = text;
+            return item;
+        }));
+    } catch (error) {
+        document.getElementById("status").textContent = "Cannot reach the server";
+    }
+    setTimeout(refresh, 2000);
+}
+refresh();
+</script>
+</body>
+</html>

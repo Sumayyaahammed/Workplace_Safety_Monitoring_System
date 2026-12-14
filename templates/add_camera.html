@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Add Camera</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+    <style>
+        .form-container { max-width: 560px; }
+        .form-container label { margin-top: 18px; }
+        .form-container button { margin: 22px 14px 0 0; }
+    </style>
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+
+<div class="form-container panel">
+
+    <h1>{{ 'Edit Camera' if camera else 'Add New Camera' }}</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <label>Camera Name</label>
+        <input
+            type="text"
+            name="camera_name"
+            value="{{ camera.camera_name if camera else '' }}"
+            required
+        >
+
+        <label>Camera Source</label>
+        <input
+            type="text"
+            name="source_url"
+            value="{{ camera.source_url if camera else '' }}"
+            placeholder="0 or rtsp://camera-address"
+            required
+        >
+
+        <label>Location</label>
+        <input
+            type="text"
+            name="location"
+            value="{{ camera.location if camera else '' }}"
+            placeholder="Example: Factory Floor"
+        >
+
+        <button type="submit">
+            {{ 'Update Camera' if camera else 'Save Camera' }}
+        </button>
+
+        <a href="{{ url_for('cameras.camera_list') }}">Cancel</a>
+
+    </form>
+
+</div>
+
+</main>
+</body>
+</html>

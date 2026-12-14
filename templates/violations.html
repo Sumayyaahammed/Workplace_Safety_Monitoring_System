@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Violations | Workplace Safety</title>
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+
+<body>
+{% include "_sidebar.html" %}
+
+<main>
+    <section class="panel">
+        <h1>Violation Records</h1>
+        <p class="muted">
+            Showing {{ violations|length }} record(s), up to the latest 1000.
+        </p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="GET" action="{{ url_for('violations') }}">
+            <div class="filters">
+                <div>
+                    <label for="type">Violation type</label>
+                    <select id="type" name="type">
+                        <option value="">All types</option>
+                        {% for item in violation_types %}
+                            <option
+                                value="{{ item.type_id }}"
+                                {% if filters.get('type') == item.type_id|string %}selected{% endif %}
+                            >
+                                {{ item.type_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="camera">Camera</label>
+                    <select id="camera" name="camera">
+                        <option value="">All cameras</option>
+                        {% for item in cameras %}
+                            <option
+                                value="{{ item.camera_id }}"
+                                {% if filters.get('camera') == item.camera_id|string %}selected{% endif %}
+                            >
+                                {{ item.camera_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="from">From date</label>
+                    <input
+                        id="from"
+                        type="date"
+                        name="from"
+                        value="{{ filters.get('from', '') }}"
+                    >
+                </div>
+
+                <div>
+                    <label for="to">To date</label>
+                    <input
+                        id="to"
+                        type="date"
+                        name="to"
+                        value="{{ filters.get('to', '') }}"
+                    >
+                </div>
+
+                <div>
+                    <button type="submit">Filter</button>
+                    <a class="clear-link" href="{{ url_for('violations') }}">Clear</a>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel table-wrap">
+        {% if violations %}
+            {% if current_user.role == "Admin" %}
+                <form id="bulk-form" method="POST" action="{{ url_for('delete_selected_violations') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="delete-button" id="bulk-button" type="submit" disabled>
+                        Delete selected (0)
+                    </button>
+                </form>
+            {% endif %}
+            <table>
+                <thead>
+                    <tr>
+                        {% if current_user.role == "Admin" %}
+                            <th><input type="checkbox" id="select-all" aria-label="Select all"></th>
+                        {% endif %}
+                        <th>ID</th>
+                        <th>Date and time</th>
+                        <th>Violation</th>
+                        <th>Category</th>
+                        <th>Camera</th>
+                        <th>Confidence</th>
+                        <th>Snapshot</th>
+                        {% if current_user.role == "Admin" %}
+                            <th>Action</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in violations %}
+                        <tr>
+                            {% if current_user.role == "Admin" %}
+                                <td>
+                                    <input type="checkbox" name="ids" value="{{ item.violation_id }}"
+                                        form="bulk-form" aria-label="Select violation {{ item.violation_id }}">
+                                </td>
+                            {% endif %}
+                            <td>{{ item.violation_id }}</td>
+                            <td>
+                                {% if item.detected_at %}
+                                    {{ item.detected_at.strftime("%Y-%m-%d %H:%M:%S") }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td><span class="badge">{{ item.type_name }}</span></td>
+                            <td>{{ item.category or "—" }}</td>
+                            <td>
+                                {{ item.camera_name or ("Camera " ~ item.camera_id if item.camera_id else "—") }}
+                            </td>
+                            <td>
+                                {% if item.confidence is not none %}
+                                    {{ "%.3f"|format(item.confidence|float) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.snapshot_url %}
+                                    <a href="{{ item.snapshot_url }}" target="_blank">
+                                        <img
+                                            class="snapshot"
+                                            src="{{ item.snapshot_url }}"
+                                            alt="Violation snapshot"
+                                        >
+                                        Open image
+                                    </a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            {% if current_user.role == "Admin" %}
+                                <td>
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('delete_violation', violation_id=item.violation_id) }}"
+                                        onsubmit="return confirm('Delete violation record {{ item.violation_id }} and its linked alerts? This cannot be undone.');"
+                                    >
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="{{ csrf_token() }}"
+                                        >
+                                        <button class="delete-button" type="submit">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p>No violation records match the selected filters.</p>
+        {% endif %}
+    </section>
+</main>
+
+<script>
+const all = document.getElementById("select-all");
+const boxes = [...document.querySelectorAll('input[name="ids"]')];
+const button = document.getElementById("bulk-button");
+
+function update() {
+    const count = boxes.filter(box => box.checked).length;
+    button.textContent = "Delete selected (" + count + ")";
+    button.disabled = count === 0;
+    all.checked = count === boxes.length;
+}
+
+if (all) {
+    all.addEventListener("change", () => {
+        boxes.forEach(box => box.checked = all.checked);
+        update();
+    });
+    boxes.forEach(box => box.addEventListener("change", update));
+    document.getElementById("bulk-form").addEventListener("submit", event => {
+        const count = boxes.filter(box => box.checked).length;
+        if (!confirm("Delete " + count + " record(s) and linked alerts? This cannot be undone.")) {
+            event.preventDefault();
+        }
+    });
+    update();
+}
+</script>
+</body>
+</html>

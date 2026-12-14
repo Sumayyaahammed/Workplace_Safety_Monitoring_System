@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Workplace Safety</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700;800&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+    <style>
+        :root { --card: #121e33; --card-hi: #16253f; --good: #58b89a; --warn: #f2b04b; --bad: #f06a62; }
+        main { position: relative; background: radial-gradient(900px 340px at 85% -80px, rgba(216, 183, 126, .10), transparent 70%); font-variant-numeric: tabular-nums; }
+        .top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; margin-bottom: 22px; }
+        .top h1 { font-size: 34px; }
+        .top p { margin: 6px 0 0; color: var(--muted); }
+        .tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .range { display: inline-flex; padding: 3px; background: var(--side); border: 1px solid var(--line); border-radius: 12px; }
+        main .range a { padding: 8px 16px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; border-radius: 9px; }
+        main .range a[aria-current] { background: var(--brass); color: var(--bg); }
+        main a.report { padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600; }
+        main a.report:hover { border-color: var(--brass); }
+
+        .status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px; border-radius: 20px; font-size: 13px; font-weight: 700; margin-top: 10px; }
+        .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+        .status.bad { color: var(--bad); background: rgba(240, 106, 98, .12); }
+        .status.good { color: var(--good); background: rgba(88, 184, 154, .12); }
+        .status.warn { color: var(--warn); background: rgba(242, 176, 75, .12); }
+
+        .panel { background: linear-gradient(180deg, var(--card-hi), var(--card) 90px); box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 8px 24px rgba(0, 0, 0, .25); border-radius: 14px; }
+        .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .kpi { margin: 0; padding: 20px 22px; border-top: 3px solid var(--accent, var(--brass)); display: flex; flex-direction: column; gap: 4px; }
+        .kpi .label { color: var(--muted); font-size: 13px; font-weight: 600; }
+        .kpi strong { font-size: 40px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+        .kpi strong.text { font-size: 24px; line-height: 1.5; letter-spacing: 0; }
+        .kpi .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 2px; }
+        .pill { padding: 2px 9px; border-radius: 12px; font-weight: 800; font-size: 12px; }
+        .pill.bad { color: var(--bad); background: rgba(240, 106, 98, .14); }
+        .pill.good { color: var(--good); background: rgba(88, 184, 154, .14); }
+        .pill.flat { color: var(--muted); background: rgba(155, 168, 189, .14); }
+        .spark { margin-left: auto; }
+
+        .insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 16px; }
+        .insight { padding: 14px 16px; border-radius: 12px; background: var(--side); border: 1px solid var(--line); border-left: 4px solid var(--muted); font-size: 14px; line-height: 1.5; }
+        .insight.bad { border-left-color: var(--bad); }
+        .insight.good { border-left-color: var(--good); }
+        .insight b { display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+
+        .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .grid .panel { margin: 0; padding: 22px; }
+        .wide { grid-column: span 2; }
+        .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+        .panel h2 { font-size: 19px; margin: 0; }
+        .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+        .panel > .sub { margin-bottom: 18px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+        .legend i.line { height: 3px; width: 16px; border-radius: 2px; background: #eef0f5; vertical-align: 3px; }
+        #trend { width: 100%; position: relative; }
+        #trend svg { display: block; }
+        #tip { position: fixed; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .12s; padding: 10px 12px; min-width: 150px; background: #0a111f; border: 1px solid #34476a; border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); font-size: 13px; }
+        #tip b { display: block; margin-bottom: 6px; }
+        #tip div { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
+        #tip div span:last-child { color: var(--text); font-weight: 700; }
+        #tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+
+        .donut { width: 168px; height: 168px; margin: 6px auto 20px; border-radius: 50%; display: grid; place-items: center; background: var(--line); }
+        .donut div { width: 120px; height: 120px; border-radius: 50%; background: var(--card); display: grid; place-content: center; text-align: center; color: var(--muted); font-size: 12px; }
+        .donut b { color: var(--text); font-size: 30px; font-weight: 800; }
+        .split { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+        .split:last-child { border-bottom: 0; }
+        .split i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+
+        .rank { display: grid; grid-template-columns: minmax(0, 1fr) 52px 60px; gap: 4px 12px; font-size: 14px; align-items: center; }
+        .rank .th { color: var(--muted); font-size: 12px; font-weight: 600; padding-bottom: 6px; }
+        .rank .num { text-align: right; }
+        .rank .name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+        .rank .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rank .name i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+        .rank .bar { grid-column: 1 / -1; height: 8px; background: rgba(155, 168, 189, .12); border-radius: 4px; margin-bottom: 12px; }
+        .rank .bar i { display: block; height: 100%; border-radius: 4px; }
+        .rank .run { color: var(--muted); }
+
+        .heat { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 11px; color: var(--muted); }
+        .heat .day { align-self: center; }
+        .heat .cell { aspect-ratio: 1; min-height: 14px; border-radius: 4px; background: rgba(155, 168, 189, .10); }
+        .heat .cell:hover { outline: 2px solid var(--text); outline-offset: 1px; }
+        .heat .hour { text-align: center; }
+        .scale { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12px; color: var(--muted); }
+        .scale i { width: 110px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(155, 168, 189, .10), var(--brass)); }
+
+        .latest { list-style: none; margin: 0; padding: 0; }
+        .latest li { display: flex; flex-direction: column; gap: 4px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+        .latest li:last-child { border-bottom: 0; }
+        .tag { align-self: flex-start; padding: 3px 10px; border-radius: 20px; font-weight: 700; font-size: 12px; background: rgba(240, 106, 98, .14); color: var(--bad); }
+        .tag.ppe { color: var(--warn); background: rgba(242, 176, 75, .14); }
+        .tag.guard { color: #7fa6ee; background: rgba(91, 134, 214, .16); }
+        .empty { color: var(--muted); font-size: 14px; margin: 0; }
+
+        @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } .wide { grid-column: auto; } }
+        @media (max-width: 700px) { .heat { gap: 2px; font-size: 9px; grid-template-columns: 26px repeat(24, minmax(0, 1fr)); } .kpi strong { font-size: 32px; } .top h1 { font-size: 28px; } }
+        @media print { aside, .tools, #alert-stack { display: none !important; } body { display: block; background: #fff; color: #000; } .panel { box-shadow: none; } }
+    </style>
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+    {% if stats %}
+        {% if stats.total == 0 %}{% set mood = ['good', 'No violations in this period'] %}
+        {% elif stats.change is none %}{% set mood = ['warn', 'Monitoring: no earlier period to compare'] %}
+        {% elif stats.change > 10 %}{% set mood = ['bad', 'Risk is rising'] %}
+        {% elif stats.change < -10 %}{% set mood = ['good', 'Violations are falling'] %}
+        {% else %}{% set mood = ['warn', 'Risk is steady'] %}{% endif %}
+    {% endif %}
+    <div class="top">
+        <div>
+            <h1>Welcome, {{ current_user.username }}!</h1>
+            <p>Role: {{ current_user.role }}. Safety analytics for the last {{ stats.days if stats else 30 }} days.</p>
+            {% if stats %}<span class="status {{ mood[0] }}">{{ mood[1] }}</span>{% endif %}
+        </div>
+        <div class="tools">
+            <nav class="range" aria-label="Time range">
+                {% for option in (stats.ranges if stats else [7, 30, 90]) %}
+                <a href="{{ url_for('dashboard', days=option) }}" {% if stats and stats.days == option %}aria-current="page"{% endif %}>{{ option }} days</a>
+                {% endfor %}
+            </nav>
+            <a class="report" href="{{ url_for('reports_page') }}">Reports</a>
+        </div>
+    </div>
+
+    {% if stats %}
+    <section class="kpis" aria-label="Key figures">
+        <div class="panel kpi" style="--accent: {{ 'var(--bad)' if stats.change and stats.change > 0 else 'var(--good)' if stats.change else 'var(--brass)' }}">
+            <span class="label">Violations, last {{ stats.days }} days</span>
+            <strong>{{ stats.total }}</strong>
+            <div class="foot">
+                {% if stats.change is none %}No earlier period to compare
+                {% else %}<span class="pill {{ 'bad' if stats.change > 0 else 'good' if stats.change < 0 else 'flat' }}">{{ '▲' if stats.change > 0 else '▼' if stats.change < 0 else '■' }} {{ stats.change | abs }}%</span> vs previous {{ stats.days }} days ({{ stats.before_total }}){% endif %}
+                <svg class="spark" width="90" height="30" data-spark aria-hidden="true"></svg>
+            </div>
+        </div>
+        <div class="panel kpi" style="--accent: #5b86d6">
+            <span class="label">Today</span>
+            <strong>{{ stats.today }}</strong>
+            <div class="foot">Yesterday: {{ stats.yesterday }}</div>
+        </div>
+        <div class="panel kpi" style="--accent: {{ stats.top_type.color if stats.top_type else 'var(--brass)' }}">
+            <span class="label">Most frequent violation</span>
+            <strong class="text">{{ stats.top_type.label if stats.top_type else 'None yet' }}</strong>
+            <div class="foot">{% if stats.top_type %}{{ stats.top_type.value }} records, {{ stats.top_type.share }}% of the total{% else %}No records in this period{% endif %}</div>
+        </div>
+        <div class="panel kpi" style="--accent: #b08be0">
+            <span class="label">Peak time</span>
+            <strong class="text">{% if stats.peak_hour is not none %}{{ '%02d' % stats.peak_hour }}:00 to {{ '%02d' % ((stats.peak_hour + 1) % 24) }}:00{% else %}None yet{% endif %}</strong>
+            <div class="foot">{% if stats.busiest_day %}Busiest day: {{ stats.busiest_day }}{% else %}No records in this period{% endif %}</div>
+        </div>
+    </section>
+
+    {% if stats.insights %}
+    <section class="insights" aria-label="Key findings">
+        {% for item in stats.insights %}<div class="insight {{ item.tone }}">{{ item.text }}</div>{% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="grid">
+        <div class="panel wide">
+            <div class="head">
+                <div><h2>Violations per day</h2><p class="sub">Daily records by category. Hover a day for details.</p></div>
+                <div class="legend">
+                    {% for item in stats.categories %}<span><i style="background: {{ item.color }}"></i>{{ item.label }}</span>{% endfor %}
+                    <span><i class="line"></i>7-day average</span>
+                </div>
+            </div>
+            <div id="trend" role="img" aria-label="Chart of violations per day"></div>
+        </div>
+
+        <div class="panel">
+            <h2>By category</h2>
+            <p class="sub">Share of records in the last {{ stats.days }} days.</p>
+            {% set whole = stats.categories | sum(attribute='value') %}
+            {% set ns = namespace(start=0, stops=[]) %}
+            {% for item in stats.categories %}
+                {% set end = ns.start + item.value / whole * 100 %}
+                {% set ns.stops = ns.stops + [item.color ~ ' ' ~ ns.start ~ '% ' ~ end ~ '%'] %}
+                {% set ns.start = end %}
+            {% endfor %}
+            <div class="donut" {% if whole %}style="background: conic-gradient({{ ns.stops | join(', ') }})"{% endif %}>
+                <div><b>{{ whole }}</b>records</div>
+            </div>
+            {% for item in stats.categories %}
+            <div class="split"><span><i style="background: {{ item.color }}"></i>{{ item.label }}</span><b>{{ item.value }} ({{ (item.value / whole * 100) | round | int }}%)</b></div>
+            {% else %}
+            <p class="empty">No violations in this period.</p>
+            {% endfor %}
+        </div>
+
+        <div class="panel wide">
+            <h2>Violation types</h2>
+            <p class="sub">Ranked by count. "Running" is the cumulative share, so you can see which few types cause most violations.</p>
+            {% if stats.types %}
+            <div class="rank">
+                <span class="th">Type</span><span class="th num">Count</span><span class="th num">Running</span>
+                {% for item in stats.types %}
+                <span class="name"><i style="background: {{ item.color }}"></i><span>{{ item.label }}</span></span>
+                <span class="num">{{ item.value }}</span><span class="num run">{{ item.running }}%</span>
+                <span class="bar"><i style="width: {{ (item.value / stats.types[0].value * 100) | round(1) }}%; background: {{ item.color }}"></i></span>
+                {% endfor %}
+            </div>
+            {% else %}<p class="empty">No violations in this period.</p>{% endif %}
+        </div>
+
+        <div class="panel">
+            <h2>Where violations happen</h2>
+            <p class="sub">Cameras and uploaded videos.</p>
+            {% if stats.sources %}
+            <div class="rank">
+                <span class="th">Source</span><span class="th num">Count</span><span class="th num">Share</span>
+                {% for item in stats.sources %}
+                <span class="name"><span title="{{ item.label }}">{{ item.label }}</span></span>
+                <span class="num">{{ item.value }}</span><span class="num run">{{ item.share }}%</span>
+                <span class="bar"><i style="width: {{ (item.value / stats.sources[0].value * 100) | round(1) }}%; background: var(--brass)"></i></span>
+                {% endfor %}
+            </div>
+            {% else %}<p class="empty">No violations in this period.</p>{% endif %}
+        </div>
+
+        <div class="panel wide">
+            <h2>When violations happen</h2>
+            <p class="sub">Records by day of the week and hour. Brighter cells mean more violations, so use it to plan supervision.</p>
+            <div class="heat" role="img" aria-label="Heat map of violations by weekday and hour">
+                <span></span>
+                {% for h in range(24) %}<span class="hour">{{ h if h % 3 == 0 else '' }}</span>{% endfor %}
+                {% for row in stats.heat.grid %}
+                <span class="day">{{ stats.heat.days[loop.index0][:3] }}</span>
+                {% for value in row %}
+                <span class="cell" data-tip="{{ stats.heat.days[loop.index0] }} {{ '%02d' % loop.index0 }}:00|{{ value }}"
+                      {% if value %}style="background: color-mix(in srgb, var(--brass) {{ (value / stats.heat.max * 100) | round | int }}%, var(--line))"{% endif %}></span>
+                {% endfor %}
+                {% endfor %}
+            </div>
+            <div class="scale">None <i></i> {{ stats.heat.max }} per hour</div>
+        </div>
+
+        <div class="panel">
+            <h2>Latest violations</h2>
+            <p class="sub">Most recent records. <a href="{{ url_for('violations') }}">See all</a></p>
+            {% if stats.recent %}
+            <ul class="latest">
+                {% for item in stats.recent %}
+                <li><span class="tag {{ 'ppe' if item.category == 'PPE' else 'guard' if 'guard' in item.category | lower else '' }}">{{ item.type }}</span>{{ item.source }}, {{ item.time }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}<p class="empty">No violations recorded yet.</p>{% endif %}
+        </div>
+    </section>
+    {% else %}
+    <section class="panel"><p class="empty">Statistics could not be loaded. Check the database connection.</p></section>
+    {% endif %}
+</main>
+
+{% if stats %}
+<script>
+const STATS = {{ stats | tojson }};
+const NS = "http://www.w3.org/2000/svg";
+
+function svg(name, attrs, parent) {
+    const node = document.createElementNS(NS, name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+}
+
+function niceStep(max) {
+    const raw = Math.max(max, 1) / 4;
+    const power = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const k of [1, 2, 5, 10]) if (raw <= k * power) return k * power;
+    return 10 * power;
+}
+
+const tip = document.createElement("div");
+tip.id = "tip";
+document.body.append(tip);
+
+function showTip(event, title, rows) {
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = title;
+    tip.append(heading);
+    rows.forEach(([color, name, value]) => {
+        const line = document.createElement("div");
+        const left = document.createElement("span");
+        if (color) { const dot = document.createElement("i"); dot.style.background = color; left.append(dot); }
+        left.append(name);
+        const right = document.createElement("span");
+        right.textContent = value;
+        line.append(left, right);
+        tip.append(line);
+    });
+    const x = Math.min(event.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = Math.max(x, 8) + "px";
+    tip.style.top = Math.max(event.clientY - tip.offsetHeight - 12, 8) + "px";
+    tip.style.opacity = 1;
+}
+const hideTip = () => { tip.style.opacity = 0; };
+
+function drawTrend() {
+    const box = document.getElementById("trend");
+    if (!box) return;
+    box.replaceChildren();
+    const t = STATS.trend, n = t.labels.length;
+    const width = Math.max(box.clientWidth, 280), height = 280;
+    const m = { l: 34, r: 8, t: 12, b: 28 };
+    const plotW = width - m.l - m.r, plotH = height - m.t - m.b;
+    const step = Math.max(1, niceStep(Math.max(...t.totals, ...t.average)));
+    const top = Math.max(step * 4, 4);
+    const y = value => m.t + plotH - value / top * plotH;
+    const root = svg("svg", { width: width, height: height, viewBox: `0 0 ${width} ${height}` }, box);
+
+    for (let v = 0; v <= top; v += step) {
+        svg("line", { x1: m.l, x2: width - m.r, y1: y(v), y2: y(v), stroke: v ? "#1d2c47" : "#34476a" }, root);
+        const label = svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end", fill: "#9ba8bd", "font-size": 11 }, root);
+        label.textContent = v;
+    }
+
+    const slot = plotW / n, barW = Math.max(Math.min(slot * 0.7, 26), 1.5);
+    const every = Math.ceil(n / Math.max(Math.floor(plotW / 62), 1));
+    const focus = svg("rect", { y: m.t, height: plotH, fill: "#ffffff", opacity: 0, "pointer-events": "none", rx: 4 }, root);
+    for (let i = 0; i < n; i++) {
+        const x = m.l + slot * i + (slot - barW) / 2;
+        let base = 0;
+        t.series.forEach(s => {
+            const value = s.values[i];
+            if (!value) return;
+            svg("rect", { x: x, y: y(base + value), width: barW, height: value / top * plotH - (base ? 1 : 0), fill: s.color, rx: barW > 6 ? 2 : 0 }, root);
+            base += value;
+        });
+        if (i % every === (n - 1) % every) {
+            const label = svg("text", { x: x + barW / 2, y: height - 8, "text-anchor": "middle", fill: "#9ba8bd", "font-size": 11 }, root);
+            label.textContent = t.labels[i];
+        }
+        const hit = svg("rect", { x: m.l + slot * i, y: m.t, width: slot, height: plotH, fill: "transparent" }, root);
+        const rows = t.series.filter(s => s.values[i]).map(s => [s.color, s.label, s.values[i]]);
+        rows.push([null, "7-day average", t.average[i]]);
+        const move = event => {
+            focus.setAttribute("x", m.l + slot * i); focus.setAttribute("width", slot); focus.setAttribute("opacity", 0.06);
+            showTip(event, `${t.labels[i]}: ${t.totals[i]} violation(s)`, rows);
+        };
+        hit.addEventListener("pointermove", move);
+        hit.addEventListener("pointerleave", () => { focus.setAttribute("opacity", 0); hideTip(); });
+    }
+
+    const points = t.average.map((v, i) => `${m.l + slot * i + slot / 2},${y(v)}`).join(" ");
+    svg("polyline", { points: points, fill: "none", stroke: "#eef0f5", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "pointer-events": "none" }, root);
+}
+
+function drawSparks() {
+    document.querySelectorAll("[data-spark]").forEach(node => {
+        const values = STATS.trend.totals.slice(-14);
+        const w = +node.getAttribute("width"), h = +node.getAttribute("height"), top = Math.max(...values, 1);
+        const points = values.map((v, i) => `${(i / (values.length - 1)) * (w - 4) + 2},${h - 3 - v / top * (h - 8)}`).join(" ");
+        svg("polyline", { points: points, fill: "none", stroke: "#9ba8bd", "stroke-width": 1.8, "stroke-linejoin": "round", "stroke-linecap": "round" }, node);
+    });
+}
+
+document.querySelectorAll(".heat .cell").forEach(cell => {
+    cell.addEventListener("pointermove", event => {
+        const [name, count] = cell.dataset.tip.split("|");
+        showTip(event, name, [[null, "Violations", count]]);
+    });
+    cell.addEventListener("pointerleave", hideTip);
+});
+
+drawTrend();
+drawSparks();
+let resizing;
+window.addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(drawTrend, 150); });
+</script>
+{% endif %}
+</body>
+</html>

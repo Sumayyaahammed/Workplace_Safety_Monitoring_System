@@ -1,0 +1,170 @@
+<aside>
+    <div class="logo">Workplace Safety Monitoring</div>
+    {% set here = request.blueprint or request.endpoint %}
+    {% for key, endpoint, label in [
+        ('dashboard', 'dashboard', 'Dashboard'),
+        ('monitoring', 'monitoring.page', 'Live monitoring'),
+        ('videos', 'videos.video_upload', 'Video analysis'),
+        ('cameras', 'cameras.camera_list', 'Cameras'),
+        ('zones', 'zones.zone_list', 'Restricted zones'),
+        ('violations', 'violations', 'Violations'),
+        ('reports_page', 'reports_page', 'Reports')] %}
+    <a href="{{ url_for(endpoint) }}" {% if here == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <form method="POST" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Logout</button>
+    </form>
+</aside>
+
+<!-- Real-time violation alerts: pop-up with snapshot and sound -->
+<style>
+    #alert-stack { position: fixed; right: 16px; bottom: 16px; z-index: 1000; width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+    .alert-card { display: flex; gap: 12px; align-items: center; padding: 12px; background: #1c1a2b; color: #f6f5f2; border: 1px solid #f06a62; border-left-width: 5px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 13px; }
+    .alert-card img { width: 90px; height: 60px; object-fit: cover; border-radius: 6px; }
+    .alert-card b { display: block; color: #ff8a82; font-size: 15px; }
+    .alert-card a { color: #d8b77e; }
+    .alert-card button { width: auto; margin-left: auto; align-self: flex-start; padding: 2px 8px; background: transparent; color: #9ba8bd; border: 0; cursor: pointer; }
+</style>
+<div id="alert-stack" aria-live="assertive"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+(function () {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    const menu = document.querySelector("aside");
+    const logout = menu.querySelector("form");
+    logout.before(toggle);
+    toggle.style.marginTop = "auto";
+    logout.style.marginTop = "0";
+    logout.style.paddingTop = "8px";
+
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    const audio = Audio ? new Audio() : null;
+    let on = true;
+    try { on = localStorage.getItem("alertSound") !== "off"; } catch (e) {}
+    let lastBeep = 0;
+
+    function label() {
+        toggle.textContent = !on ? "Sound alerts: off"
+            : audio && audio.state === "running" ? "Sound alerts: on"
+            : "Click to allow sound";
+    }
+
+    // Each kind of violation has its own tune and spoken words.
+    // tones: [start Hz, end Hz]. Different start and end make a rising or falling sweep.
+    const SOUNDS = {
+        ppe:        { tones: [[880, 880], [660, 660]],                  wave: "sine",     gap: 0.40, length: 0.35, say: "Protective equipment missing" },
+        restricted: { tones: [[500, 1000], [500, 1000], [500, 1000]],  wave: "sawtooth", gap: 0.55, length: 0.50, say: "Restricted zone entered" },
+        danger:     { tones: Array.from({length: 16}, (_, i) => i % 2 ? [700,700] : [1400,1400]), wave: "triangle", gap: 0.20, length: 0.19, say: "Hand in danger zone" },
+        guard:      { tones: [[200, 200], [200, 200], [200, 200]],      wave: "square",   gap: 0.55, length: 0.40, say: "Machine guard open" }
+    };
+
+    function kindOf(type) {
+        const name = String(type).toLowerCase();
+        if (name.includes("hand") || name.includes("danger")) return "danger";
+        if (name.includes("guard")) return "guard";
+        if (name.includes("zone") || name.includes("restricted")) return "restricted";
+        return "ppe";
+    }
+
+    // Alerts are played one after another, so a quick PPE alert cannot hide a danger alert.
+    let busyUntil = 0;
+    const lastOfKind = {};
+
+    function beep(kind) {
+        if (!on || !audio || audio.state !== "running") return;
+        const now = audio.currentTime;
+        if (Date.now() - (lastOfKind[kind] || 0) < 6000) return;   // same kind: once every 6 seconds
+        if (busyUntil - now > 12) return;                          // too many waiting
+        lastOfKind[kind] = Date.now();
+
+        const sound = SOUNDS[kind] || SOUNDS.ppe;
+        const begin = Math.max(now, busyUntil) + 0.05;
+        sound.tones.forEach(([from, to], i) => {
+            const tone = audio.createOscillator();
+            const volume = audio.createGain();
+            const start = begin + i * sound.gap;
+            tone.type = sound.wave;
+            tone.frequency.setValueAtTime(from, start);
+            tone.frequency.linearRampToValueAtTime(to, start + sound.length);
+            volume.gain.setValueAtTime(0.18, start);
+            volume.gain.exponentialRampToValueAtTime(0.001, start + sound.length);
+            tone.connect(volume).connect(audio.destination);
+            tone.start(start);
+            tone.stop(start + sound.length + 0.01);
+        });
+
+        const speakAt = begin + sound.tones.length * sound.gap + 0.1;
+        busyUntil = speakAt + 1.8;
+        if (window.speechSynthesis && sound.say) {
+            setTimeout(() => {
+                const words = new SpeechSynthesisUtterance(sound.say);
+                words.rate = 1.05;
+                speechSynthesis.speak(words);
+            }, (speakAt - now) * 1000);
+        }
+    }
+
+    // Browsers allow sound only after the user has clicked on the page.
+    document.addEventListener("click", event => {
+        if (!audio || event.target === toggle) return;
+        audio.resume().then(label);
+    });
+
+    toggle.addEventListener("click", () => {
+        if (audio && audio.state !== "running" && on) {
+            audio.resume().then(() => { label(); beep("ppe"); });
+            return;
+        }
+        on = !on;
+        try { localStorage.setItem("alertSound", on ? "on" : "off"); } catch (e) {}
+        if (on && audio) audio.resume().then(() => { label(); beep("ppe"); });
+        label();
+    });
+
+    if (audio) {
+        audio.onstatechange = label;
+        audio.resume().catch(() => {});
+    }
+    label();
+
+    function show(data) {
+        const card = document.createElement("div");
+        card.className = "alert-card";
+        if (data.snapshot) {
+            const image = document.createElement("img");
+            image.src = data.snapshot;
+            image.alt = "Snapshot";
+            card.append(image);
+        }
+        const text = document.createElement("div");
+        const title = document.createElement("b");
+        title.textContent = data.type;
+        const detail = document.createElement("div");
+        detail.textContent = data.camera + ", " + data.time;
+        const link = document.createElement("a");
+        link.href = "{{ url_for('violations') }}";
+        link.textContent = "View violations";
+        text.append(title, detail, link);
+        const close = document.createElement("button");
+        close.type = "button";
+        close.textContent = "✕";
+        close.setAttribute("aria-label", "Dismiss alert");
+        close.onclick = () => card.remove();
+        card.append(text, close);
+
+        const stack = document.getElementById("alert-stack");
+        stack.prepend(card);
+        while (stack.children.length > 3) stack.lastChild.remove();
+        setTimeout(() => card.remove(), 10000);
+    }
+
+    if (window.io) {
+        io().on("violation_alert", data => {
+            show(data);
+            beep(kindOf(data.type));
+        });
+    }
+})();
+</script>

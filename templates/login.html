@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in | Workplace Safety</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: grid;
+            grid-template-columns: 1.15fr 1fr; background: #f6f5f2;
+            font-family: Manrope, "Segoe UI", Arial, sans-serif; color: #0f1b2d;
+        }
+        h1, h2 { font-family: Marcellus, Georgia, serif; font-weight: 400; }
+        .brand {
+            background: #0f1b2d; color: #f6f5f2; padding: 56px 64px;
+            display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+            border-right: 3px solid #b8935a;
+        }
+        .brand h1 { font-size: clamp(30px, 3.6vw, 48px); line-height: 1.2; margin: 0 0 16px; }
+        .brand p { color: #aab4c5; line-height: 1.7; max-width: 46ch; margin: 0; }
+        .scene { width: 100%; max-width: 560px; height: auto; }
+        .panel { display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+        .form { width: 100%; max-width: 360px; }
+        .form h2 { font-size: 32px; margin: 0 0 8px; }
+        .form > p { margin: 0 0 28px; color: #5b6778; }
+        label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+        input[type=text], input[type=password] {
+            width: 100%; padding: 14px; margin-bottom: 20px; font: inherit;
+            background: #fff; border: 1px solid #cfd3da; border-radius: 4px;
+        }
+        input:focus-visible, button:focus-visible { outline: 3px solid #b8935a; outline-offset: 2px; }
+        button {
+            width: 100%; padding: 15px; font: inherit; font-weight: 700; cursor: pointer;
+            background: #0f1b2d; color: #fff; border: 0; border-radius: 4px;
+        }
+        button:hover { background: #1d2f4a; }
+        .message {
+            padding: 12px 14px; margin-bottom: 18px; border-radius: 4px;
+            background: #fff7e6; border-left: 4px solid #b8935a; font-size: 14px;
+        }
+        .message.danger { background: #fdeeee; border-color: #a8322d; }
+        .message.success { background: #edf7f0; border-color: #2f7a50; }
+        @media (max-width: 800px) {
+            body { grid-template-columns: 1fr; }
+            .brand { padding: 32px 24px; border-right: 0; border-bottom: 3px solid #b8935a; }
+            .scene { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <section class="brand">
+        <div>
+            <h1>Workplace Safety Monitoring System</h1>
+            <p>Protective equipment, restricted zones and machine guards, watched in one place.</p>
+        </div>
+        <svg class="scene" viewBox="0 0 560 300" aria-hidden="true" fill="none">
+            <path d="M40 270 L190 150 H430 L530 270 Z" stroke="#b8935a" stroke-width="2" stroke-dasharray="10 8"/>
+            <circle cx="285" cy="88" r="20" stroke="#aab4c5" stroke-width="2"/>
+            <path d="M264 80 a21 21 0 0 1 42 0 Z" fill="#b8935a"/>
+            <path d="M255 190 V135 q0 -20 30 -20 t30 20 V190 M270 190 V250 M300 190 V250" stroke="#aab4c5" stroke-width="2"/>
+            <path d="M225 80 V45 H260 M310 45 H345 V80 M345 232 V265 H310 M260 265 H225 V232" stroke="#f6f5f2" stroke-width="3"/>
+        </svg>
+        <p>Authorised staff only.</p>
+    </section>
+
+    <main class="panel">
+        <div class="form">
+            <h2>Sign in</h2>
+            <p>Use your administrator or supervisor account.</p>
+
+            {% for category, message in get_flashed_messages(with_categories=true) %}
+                <div class="message {{ category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+
+            <form method="POST" action="{{ url_for('login') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required>
+                <button type="submit">Sign in</button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

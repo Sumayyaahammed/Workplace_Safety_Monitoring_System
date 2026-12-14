@@ -1,0 +1,72 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Camera Management</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+
+<div class="container">
+    <h1>Camera Management</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <a href="{{ url_for('cameras.add_camera') }}" class="add">
+        + Add Camera
+    </a>
+
+    <div class="scroll"><table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Camera Name</th>
+                <th>Source</th>
+                <th>Location</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for camera in cameras %}
+            <tr>
+                <td>{{ camera.camera_id }}</td>
+                <td>{{ camera.camera_name }}</td>
+                <td>{{ camera.source_url }}</td>
+                <td>{{ camera.location or '-' }}</td>
+                <td>
+                    <a class="edit"
+                       href="{{ url_for('cameras.edit_camera', camera_id=camera.camera_id) }}">
+                        Edit
+                    </a>
+
+                    <form method="POST"
+                          action="{{ url_for('cameras.delete_camera', camera_id=camera.camera_id) }}"
+                          style="display:inline;"
+                          onsubmit="return confirm('Delete this camera?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="delete" type="submit">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5">No cameras added yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table></div>
+</div>
+
+</main>
+</body>
+</html>

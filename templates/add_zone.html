@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ "Edit" if zone else "Create" }} Zone | Workplace Safety</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+<div class="container">
+    <h1>{{ "Edit zone" if zone else "Create zone" }}</h1>
+
+    {% for message in get_flashed_messages() %}
+        <div class="message">{{ message }}</div>
+    {% endfor %}
+
+    <form method="POST" id="zone-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="polygon_json" id="polygon">
+        <input type="hidden" name="zones_json" id="zones">
+
+        <label for="camera">Camera</label>
+        <select name="camera_id" id="camera" required>
+            {% for camera in cameras %}
+            <option value="{{ camera.camera_id }}" {% if zone and zone.camera_id == camera.camera_id %}selected{% endif %}>
+                {{ camera.camera_name }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <label for="zone-type">Zone type</label>
+        <select name="zone_type" id="zone-type" required>
+            {% for type in zone_types %}
+            <option value="{{ type }}" {% if zone and zone.zone_type == type %}selected{% endif %}>
+                {{ type }}{% if type == "Restricted" %} (alerts when feet enter){% elif type == "Danger" %} (alerts when a hand enters){% else %} (outline only, no alert){% endif %}
+            </option>
+            {% endfor %}
+        </select>
+
+        <p id="help">Loading the camera picture...</p>
+        <canvas id="canvas" width="640" height="360"></canvas>
+
+        {% if not zone %}
+        <button type="button" id="next" disabled>Add another zone</button>
+        {% endif %}
+        <button type="button" class="secondary" id="undo">Undo last point</button>
+        <button type="button" class="secondary" id="clear">Clear all</button>
+        <button type="button" class="secondary" id="reload">Reload picture</button>
+        <button type="submit" id="save" disabled>{{ "Save zone" if zone else "Save all zones" }}</button>
+        <p id="count"></p>
+    </form>
+
+    <p><a href="{{ url_for('zones.zone_list') }}">Back to zones</a></p>
+</div>
+
+</main>
+<script>
+const canvas = document.getElementById("canvas");
+const context = canvas.getContext("2d");
+const camera = document.getElementById("camera");
+const help = document.getElementById("help");
+const saved = {{ (zone.polygon_json if zone else "[]") | tojson }};
+let points = typeof saved === "string" ? JSON.parse(saved) : saved;
+let picture = null;
+let finished = [];
+const zoneType = document.getElementById("zone-type");
+const next = document.getElementById("next");
+
+function draw() {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (picture) context.drawImage(picture, 0, 0);
+
+    finished.forEach(zone => outline(zone.points, zone.type));
+    outline(points, zoneType.value);
+
+    const complete = points.length >= 3;
+    const unfinished = points.length > 0 && !complete;
+    const total = finished.length + (complete ? 1 : 0);
+
+    if (next) {
+        next.disabled = !complete;
+        document.getElementById("count").textContent = total + " zone(s) ready to save";
+    }
+    document.getElementById("save").disabled = total === 0 || unfinished;
+    document.getElementById("polygon").value = JSON.stringify(points);
+    document.getElementById("zones").value = JSON.stringify(
+        complete ? finished.concat({ type: zoneType.value, points }) : finished);
+}
+
+function outline(shape, type) {
+    if (!shape.length) return;
+
+    const scale = canvas.width / 640;
+    const color = type === "Restricted" ? "#dc2626" : type === "Danger" ? "#f97316" : "#06b6d4";
+
+    context.beginPath();
+    shape.forEach((point, index) => {
+        const x = point.x * canvas.width;
+        const y = point.y * canvas.height;
+        index ? context.lineTo(x, y) : context.moveTo(x, y);
+    });
+    if (shape.length > 2) {
+        context.closePath();
+        context.globalAlpha = 0.25;
+        context.fillStyle = color;
+        context.fill();
+        context.globalAlpha = 1;
+    }
+    context.strokeStyle = color;
+    context.lineWidth = 3 * scale;
+    context.stroke();
+
+    context.fillStyle = color;
+    shape.forEach(point => {
+        context.beginPath();
+        context.arc(point.x * canvas.width, point.y * canvas.height, 5 * scale, 0, 2 * Math.PI);
+        context.fill();
+    });
+
+    context.font = (16 * scale) + "px Arial";
+    context.fillText(type, shape[0].x * canvas.width, Math.max(18 * scale, shape[0].y * canvas.height - 8 * scale));
+}
+
+function load() {
+    picture = null;
+    help.textContent = "Loading the camera picture...";
+    draw();
+
+    const requested = camera.value;
+    const image = new Image();
+    image.onload = () => {
+        if (requested !== camera.value) return;
+        picture = image;
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        help.textContent = "Click each corner of the area in order. Use at least 3 points.";
+        draw();
+    };
+    image.onerror = () => {
+        help.textContent = "Could not get a picture. Stop monitoring, check the camera, then click Reload picture.";
+    };
+    image.src = "{{ url_for('zones.snapshot', camera_id=0) }}".replace(/0$/, requested) + "?t=" + Date.now();
+}
+
+canvas.addEventListener("click", event => {
+    if (!picture) return;
+    const box = canvas.getBoundingClientRect();
+    const clamp = value => Math.min(1, Math.max(0, value));
+    points.push({
+        x: clamp((event.clientX - box.left) / box.width),
+        y: clamp((event.clientY - box.top) / box.height)
+    });
+    draw();
+});
+document.getElementById("undo").onclick = () => {
+    if (points.length) {
+        points.pop();
+    } else if (finished.length) {
+        const last = finished.pop();
+        points = last.points;
+        zoneType.value = last.type;
+    }
+    draw();
+};
+if (next) {
+    next.onclick = () => {
+        finished.push({ type: zoneType.value, points });
+        points = [];
+        draw();
+    };
+}
+zoneType.onchange = draw;
+document.getElementById("clear").onclick = () => { points = []; finished = []; draw(); };
+document.getElementById("reload").onclick = load;
+camera.onchange = () => { points = []; finished = []; load(); };
+load();
+</script>
+</body>
+</html>

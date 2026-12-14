@@ -1,0 +1,11 @@
+﻿path: C:/Users/acer/OneDrive/Desktop/Workplace_Safety_Monitoring_System/datasets/ppe
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: person
+  1: helmet
+  2: vest
+  3: gloves
+  4: apron
+  5: obstruction

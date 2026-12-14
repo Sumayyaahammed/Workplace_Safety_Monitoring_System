@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safety Reports | Workplace Safety</title>
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+
+<body>
+{% include "_sidebar.html" %}
+
+<main>
+    <section class="page-heading">
+        <h1>Safety Reports</h1>
+        <p>PPE, restricted zone and machine guard violations from live cameras and uploaded videos.</p>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="flash">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <section class="panel">
+        <h2>Report filters</h2>
+        <p class="panel-description">
+            Select the records to include in the report.
+        </p>
+
+        <form method="GET" action="{{ url_for('reports_page') }}">
+            <div class="actions" style="margin: 0 0 16px">
+                <button type="button" class="button-secondary" data-days="1">Today</button>
+                <button type="button" class="button-secondary" data-days="7">Last 7 days</button>
+                <button type="button" class="button-secondary" data-days="30">Last 30 days</button>
+            </div>
+            <div class="filters">
+                <div>
+                    <label for="type">Violation type</label>
+                    <select id="type" name="type">
+                        <option value="">All types</option>
+                        {% for item in violation_types %}
+                            <option
+                                value="{{ item.type_id }}"
+                                {% if filters.get('type') == item.type_id|string %}selected{% endif %}
+                            >
+                                {{ item.type_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="camera">Camera</label>
+                    <select id="camera" name="camera">
+                        <option value="">All cameras</option>
+                        {% for item in cameras %}
+                            <option
+                                value="{{ item.camera_id }}"
+                                {% if filters.get('camera') == item.camera_id|string %}selected{% endif %}
+                            >
+                                {{ item.camera_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="from">From date</label>
+                    <input
+                        id="from"
+                        type="date"
+                        name="from"
+                        value="{{ filters.get('from', '') }}"
+                    >
+                </div>
+
+                <div>
+                    <label for="to">To date</label>
+                    <input
+                        id="to"
+                        type="date"
+                        name="to"
+                        value="{{ filters.get('to', '') }}"
+                    >
+                </div>
+            </div>
+
+            <div class="actions">
+                <button type="submit">Apply filters</button>
+                <a class="clear-link" href="{{ url_for('reports_page') }}">Clear filters</a>
+                <a class="button button-secondary" href="{{ csv_url }}">Download CSV</a>
+                <a class="button button-secondary" href="{{ pdf_url }}">Download PDF</a>
+            </div>
+        </form>
+    </section>
+
+    {% if violations %}
+    <section class="panel">
+        <h2>Summary</h2>
+        <p class="panel-description">
+            {{ violations|length }} violation(s) in this selection.
+            {% if violations|length >= 1000 %}
+                Only the latest 1,000 are counted. Choose a shorter date range for complete totals.
+            {% endif %}
+        </p>
+        <div class="charts" style="margin-bottom: 18px">
+            <div class="tile">Total violations<strong>{{ violations|length }}</strong></div>
+            <div class="tile">Most common violation<strong id="top-type"></strong></div>
+            <div class="tile">Source with most violations<strong id="top-source"></strong></div>
+        </div>
+        <div class="charts">
+            <div><h3>By violation type</h3><div id="by-type"></div></div>
+            <div><h3>By camera or video</h3><div id="by-source"></div></div>
+            <div><h3>By day (latest 14)</h3><div id="by-day"></div></div>
+            <div><h3>By month</h3><div id="by-month"></div></div>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="panel">
+        <h2>Report preview</h2>
+        <p class="panel-description">
+            The downloads include the records shown below.
+        </p>
+
+        <p class="result-count">
+            {{ violations|length }} record(s) shown, up to the latest 1000.
+        </p>
+
+        {% if violations %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Date and time</th>
+                            <th>Violation</th>
+                            <th>Category</th>
+                            <th>Source</th>
+                            <th>Confidence</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in violations %}
+                            <tr>
+                                <td>{{ item.violation_id }}</td>
+                                <td>
+                                    {% if item.detected_at %}
+                                        {{ item.detected_at.strftime("%Y-%m-%d %H:%M:%S") }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td class="violation-name">{{ item.type_name }}</td>
+                                <td>{{ item.category or "—" }}</td>
+                                <td>
+                                    {% if item.camera_name %}
+                                        {{ item.camera_name }}
+                                    {% elif item.camera_id %}
+                                        Camera {{ item.camera_id }}
+                                    {% elif item.video_id %}
+                                        Video {{ item.video_id }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.confidence is not none %}
+                                        {{ "%.3f"|format(item.confidence|float) }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                No records match the selected filters.
+            </div>
+        {% endif %}
+    </section>
+</main>
+
+<script>
+const rows = [...document.querySelectorAll("tbody tr")].map(row =>
+    [...row.cells].map(cell => cell.textContent.trim()));
+
+function chart(id, values, byDate) {
+    const box = document.getElementById(id);
+    if (!box) return;
+
+    const counts = {};
+    values.forEach(value => counts[value] = (counts[value] || 0) + 1);
+
+    let entries = Object.entries(counts);
+    entries = byDate
+        ? entries.sort((a, b) => a[0].localeCompare(b[0])).slice(-14)
+        : entries.sort((a, b) => b[1] - a[1]);
+    const largest = Math.max(...entries.map(entry => entry[1]));
+
+    entries.forEach(([label, count]) => {
+        const line = document.createElement("div");
+        line.className = "bar-row";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const track = document.createElement("span");
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        bar.style.width = (100 * count / largest) + "%";
+        track.append(bar);
+        const total = document.createElement("span");
+        total.textContent = count;
+        line.append(name, track, total);
+        box.append(line);
+    });
+}
+
+chart("by-type", rows.map(row => row[2]));
+chart("by-source", rows.map(row => row[4]));
+chart("by-day", rows.map(row => row[1].slice(0, 10)), true);
+chart("by-month", rows.map(row => row[1].slice(0, 7)), true);
+
+["type", "source"].forEach(key => {
+    const first = document.querySelector("#by-" + key + " .bar-row span");
+    if (first) document.getElementById("top-" + key).textContent = first.textContent;
+});
+
+document.querySelectorAll("[data-days]").forEach(button => {
+    button.addEventListener("click", () => {
+        const end = new Date();
+        const start = new Date();
+        start.setDate(end.getDate() - (button.dataset.days - 1));
+        const format = date => date.toLocaleDateString("en-CA");
+        document.getElementById("from").value = format(start);
+        document.getElementById("to").value = format(end);
+        button.form.submit();
+    });
+});
+</script>
+</body>
+</html>

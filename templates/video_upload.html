@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Upload | Workplace Safety</title>
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+
+<body>
+{% include "_sidebar.html" %}
+
+
+<main>
+
+    <h1>Video analysis</h1>
+
+    <section class="card">
+        <h2>Upload Workplace Video</h2>
+        <p>Select a video file for safety analysis.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST"
+              action="{{ url_for('videos.video_upload') }}"
+              enctype="multipart/form-data">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <input type="file"
+                   name="video"
+                   accept=".mp4,.avi,.mov,.mkv"
+                   required>
+
+            <button type="submit">Upload Video</button>
+        </form>
+
+        <p>Supported formats: MP4, AVI, MOV and MKV.</p>
+        <p>Maximum upload size: 100 MB.</p>
+    </section>
+
+    <section class="card">
+        <h2>Uploaded Videos</h2>
+
+        {% if videos %}
+        <div class="scroll"><table>
+            <thead>
+                <tr>
+                    <th>Video ID</th>
+                    <th>File Name</th>
+                    <th>Uploaded At</th>
+                    <th>Status</th>
+                    <th>Results</th>
+                    <th>Remove</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for video in videos %}
+                <tr>
+                    <td>{{ video.video_id }}</td>
+                    <td>{{ video.file_path.split('/')[-1] }}</td>
+                    <td>{{ video.uploaded_at }}</td>
+                    <td>{{ video.status }}</td>
+                    <td>
+                        {% if video.result_url %}
+                            <a href="{{ video.result_url }}" target="_blank">Watch</a> |
+                            <a href="{{ url_for('violations', video=video.video_id) }}">Violations</a>
+                        {% elif video.busy %}
+                            Please wait
+                        {% else %}
+                            <form method="POST" action="{{ url_for('videos.analyze_video', video_id=video.video_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit">Analyze</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not video.busy %}
+                            <form method="POST"
+                                  action="{{ url_for('videos.delete_video', video_id=video.video_id) }}"
+                                  onsubmit="return confirm('Delete video {{ video.video_id }} and its violation records? This cannot be undone.');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="danger">Delete</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+            <p>No videos uploaded yet.</p>
+        {% endif %}
+    </section>
+
+</main>
+
+{% if busy %}
+<script>
+    setInterval(function () {
+        if (!document.querySelector('input[type="file"]').value) {
+            location.reload();
+        }
+    }, 5000);
+</script>
+{% endif %}
+
+</body>
+</html>
