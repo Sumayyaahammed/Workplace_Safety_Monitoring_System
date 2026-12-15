@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Shifts | Workplace Safety</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;700;800&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+    <style>
+        .wrap { max-width: 760px; }
+        .wrap .panel { padding: 24px; margin-bottom: 18px; }
+        .sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 6px 0 0; }
+        .row { display: grid; grid-template-columns: minmax(0, 1.4fr) 130px 130px auto; gap: 12px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--line); }
+        .row:last-of-type { border-bottom: 0; }
+        .row label { display: block; margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+        .row input { width: 100%; box-sizing: border-box; margin: 0; }
+        .actions { display: flex; gap: 8px; }
+        .actions button { margin: 0; white-space: nowrap; }
+        .danger { background: transparent; border: 1px solid #f06a62; color: #f06a62; }
+        .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+        .warn { color: #f2b04b; }
+        @media (max-width: 720px) { .row { grid-template-columns: 1fr 1fr; } .row > :first-child, .row > .actions { grid-column: 1 / -1; } }
+    </style>
+</head>
+<body>
+{% include "_sidebar.html" %}
+<main>
+<div class="wrap">
+    <h1>Shifts</h1>
+    <p class="sub">Set the work shifts for your site. The dashboard uses these times to filter and group violations. A shift can cross midnight, for example Night from 22:00 to 06:00. Shifts must not overlap.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}<div class="message" style="margin-top:16px">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    {% if problem %}<div class="message" style="margin-top:16px">{{ problem }}</div>{% endif %}
+
+    <div class="panel" style="margin-top:18px">
+        <h2>Current shifts</h2>
+        {% if not shifts and not problem %}
+        <p class="sub warn">No shifts are saved yet, so the dashboard uses Morning 06:00 to 14:00, Afternoon 14:00 to 22:00 and Night 22:00 to 06:00. Add your own below.</p>
+        {% endif %}
+        {% for item in shifts %}
+        <form class="row" method="POST" action="{{ url_for('save_shift') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="shift_id" value="{{ item.id }}">
+            <div><label>Name</label><input type="text" name="name" value="{{ item.name }}" maxlength="40" required></div>
+            <div><label>Starts</label><input type="time" name="start" value="{{ item.start }}" required></div>
+            <div><label>Ends</label><input type="time" name="end" value="{{ item.end }}" required></div>
+            <div class="actions">
+                <button type="submit">Save</button>
+                <button type="submit" class="danger" formaction="{{ url_for('delete_shift', shift_id=item.id) }}" onclick="return confirm('Delete the {{ item.name }} shift?')">Delete</button>
+            </div>
+            {% if item.crosses %}<div class="note" style="grid-column:1/-1">Ends the next day.</div>{% endif %}
+        </form>
+        {% endfor %}
+    </div>
+
+    {% if shifts | length < limit %}
+    <div class="panel">
+        <h2>Add a shift</h2>
+        <form class="row" method="POST" action="{{ url_for('save_shift') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div><label>Name</label><input type="text" name="name" maxlength="40" placeholder="General" required></div>
+            <div><label>Starts</label><input type="time" name="start" required></div>
+            <div><label>Ends</label><input type="time" name="end" required></div>
+            <div class="actions"><button type="submit">Add shift</button></div>
+        </form>
+    </div>
+    {% else %}
+    <p class="sub">You have reached the limit of {{ limit }} shifts.</p>
+    {% endif %}
+
+    <p><a href="{{ url_for('dashboard') }}">Back to the dashboard</a></p>
+</div>
+</main>
+</body>
+</html>

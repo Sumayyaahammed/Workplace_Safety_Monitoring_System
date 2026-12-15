@@ -33,6 +33,7 @@ from video_routes import video_bp
 from monitoring_routes import monitoring_bp
 from reports import csv_report, pdf_report
 from dashboard_stats import get_dashboard_stats
+from shifts import MAX_SHIFTS, check_shift, clock, load_shifts, to_minutes
 
 
 load_dotenv()
@@ -272,12 +273,113 @@ def create_app():
     @login_required
     def dashboard():
         try:
-            stats = get_dashboard_stats(request.args.get("days", 30, type=int))
+            stats = get_dashboard_stats(
+                request.args.get("days", 30, type=int),
+                request.args.get("shift"),
+            )
         except Exception as error:
             print("Dashboard statistics error:", error)
             stats = None
 
         return render_template("dashboard.html", stats=stats)
+
+    def saved_shifts():
+        """Shifts saved in the database (empty list if none are saved yet)."""
+        return query(
+            """
+            SELECT shift_id, shift_name,
+                   TIME_TO_SEC(start_time) DIV 60 AS start_min,
+                   TIME_TO_SEC(end_time) DIV 60 AS end_min
+            FROM shifts
+            ORDER BY start_time
+            """
+        )
+
+    @app.route("/shifts")
+    @admin_required
+    def shifts_page():
+        try:
+            rows = saved_shifts()
+            problem = None
+        except Exception as error:
+            print("Shifts page error:", error)
+            rows = []
+            problem = "The shifts table is missing. Run shifts.sql once in the workplace_safety database."
+
+        items = [
+            {
+                "id": row["shift_id"],
+                "name": row["shift_name"],
+                "start": clock(int(row["start_min"])),
+                "end": clock(int(row["end_min"])),
+                "crosses": int(row["start_min"]) >= int(row["end_min"]),
+            }
+            for row in rows
+        ]
+        return render_template(
+            "shifts.html", shifts=items, problem=problem, limit=MAX_SHIFTS
+        )
+
+    @app.route("/shifts/save", methods=["POST"])
+    @admin_required
+    def save_shift():
+        shift_id = request.form.get("shift_id", type=int)
+        name = request.form.get("name", "").strip()
+        start = to_minutes(request.form.get("start", ""))
+        end = to_minutes(request.form.get("end", ""))
+
+        try:
+            others = [
+                {
+                    "name": row["shift_name"],
+                    "start": int(row["start_min"]),
+                    "end": int(row["end_min"]),
+                    "id": row["shift_id"],
+                }
+                for row in saved_shifts()
+                if row["shift_id"] != shift_id
+            ]
+            message = check_shift(name, start, end, others)
+
+            if not message and shift_id is None and len(others) >= MAX_SHIFTS:
+                message = f"You can save up to {MAX_SHIFTS} shifts."
+
+            if message:
+                flash(message, "danger")
+            else:
+                start_text = f"{start // 60:02d}:{start % 60:02d}:00"
+                end_text = f"{end // 60:02d}:{end % 60:02d}:00"
+                if shift_id:
+                    query(
+                        "UPDATE shifts SET shift_name = %s, start_time = %s, end_time = %s WHERE shift_id = %s",
+                        (name, start_text, end_text, shift_id),
+                        commit=True,
+                    )
+                    flash(f"Saved {name}.", "success")
+                else:
+                    query(
+                        "INSERT INTO shifts (shift_name, start_time, end_time) VALUES (%s, %s, %s)",
+                        (name, start_text, end_text),
+                        commit=True,
+                    )
+                    flash(f"Added {name}.", "success")
+        except Exception as error:
+            print("Shift save error:", error)
+            flash("Could not save the shift. Check the database.", "danger")
+
+        return redirect(url_for("shifts_page"))
+
+    @app.route("/shifts/<int:shift_id>/delete", methods=["POST"])
+    @admin_required
+    def delete_shift(shift_id):
+        try:
+            query("DELETE FROM shifts WHERE shift_id = %s", (shift_id,), commit=True)
+            flash("Shift deleted.", "success")
+        except Exception as error:
+            print("Shift delete error:", error)
+            flash("Could not delete the shift.", "danger")
+
+        return redirect(url_for("shifts_page"))
 
     @app.route("/violations")
     @login_required

@@ -95,6 +95,21 @@
         .tag.guard { color: #7fa6ee; background: rgba(91, 134, 214, .16); }
         .empty { color: var(--muted); font-size: 14px; margin: 0; }
 
+        .shift { padding: 14px 0; border-bottom: 1px solid var(--line); }
+        .shift:last-child { border-bottom: 0; padding-bottom: 0; }
+        .shift-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
+        .shift-head b:first-child { font-size: 16px; }
+        .shift-head .when { color: var(--muted); font-size: 13px; }
+        .shift-head .now { padding: 2px 9px; border-radius: 12px; font-size: 11px; font-weight: 800; color: var(--good); background: rgba(88, 184, 154, .14); }
+        .shift-head .count { margin-left: auto; }
+        .shift .bar { height: 8px; background: rgba(155, 168, 189, .12); border-radius: 4px; }
+        .shift .bar i { display: block; height: 100%; border-radius: 4px; }
+        .shift .top { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+        .hours { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 4px; }
+        .hours i { flex: 1; min-height: 3px; border-radius: 2px 2px 0 0; background: rgba(155, 168, 189, .14); }
+        .hours i.on { background: var(--brass); }
+        .hours-axis { display: flex; justify-content: space-between; margin: 6px 0 14px; font-size: 11px; color: var(--muted); }
+
         @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } .wide { grid-column: auto; } }
         @media (max-width: 700px) { .heat { gap: 2px; font-size: 9px; grid-template-columns: 26px repeat(24, minmax(0, 1fr)); } .kpi strong { font-size: 32px; } .top h1 { font-size: 28px; } }
         @media print { aside, .tools, #alert-stack { display: none !important; } body { display: block; background: #fff; color: #000; } .panel { box-shadow: none; } }
@@ -113,15 +128,24 @@
     <div class="top">
         <div>
             <h1>Welcome, {{ current_user.username }}!</h1>
-            <p>Role: {{ current_user.role }}. Safety analytics for the last {{ stats.days if stats else 30 }} days.</p>
+            <p>Role: {{ current_user.role }}. Safety analytics for the last {{ stats.days if stats else 30 }} days{% if stats and stats.shift %}, {{ stats.shift }} shift ({{ stats.shift_hours }}){% endif %}.</p>
             {% if stats %}<span class="status {{ mood[0] }}">{{ mood[1] }}</span>{% endif %}
         </div>
         <div class="tools">
             <nav class="range" aria-label="Time range">
                 {% for option in (stats.ranges if stats else [7, 30, 90]) %}
-                <a href="{{ url_for('dashboard', days=option) }}" {% if stats and stats.days == option %}aria-current="page"{% endif %}>{{ option }} days</a>
+                <a href="{{ url_for('dashboard', days=option, shift=stats.shift if stats else None) }}" {% if stats and stats.days == option %}aria-current="page"{% endif %}>{{ option }} days</a>
                 {% endfor %}
             </nav>
+            {% if stats %}
+            <nav class="range" aria-label="Shift">
+                <a href="{{ url_for('dashboard', days=stats.days) }}" {% if not stats.shift %}aria-current="page"{% endif %}>All shifts</a>
+                {% for name in stats.shift_names %}
+                <a href="{{ url_for('dashboard', days=stats.days, shift=name) }}" {% if stats.shift == name %}aria-current="page"{% endif %}>{{ name }}</a>
+                {% endfor %}
+                {% if current_user.role == 'Admin' %}<a href="{{ url_for('shifts_page') }}" title="Set shift times">Set shifts</a>{% endif %}
+            </nav>
+            {% endif %}
             <a class="report" href="{{ url_for('reports_page') }}">Reports</a>
         </div>
     </div>
@@ -129,7 +153,7 @@
     {% if stats %}
     <section class="kpis" aria-label="Key figures">
         <div class="panel kpi" style="--accent: {{ 'var(--bad)' if stats.change and stats.change > 0 else 'var(--good)' if stats.change else 'var(--brass)' }}">
-            <span class="label">Violations, last {{ stats.days }} days</span>
+            <span class="label">Violations, last {{ stats.days }} days{% if stats.shift %}, {{ stats.shift }} shift{% endif %}</span>
             <strong>{{ stats.total }}</strong>
             <div class="foot">
                 {% if stats.change is none %}No earlier period to compare
@@ -140,7 +164,7 @@
         <div class="panel kpi" style="--accent: #5b86d6">
             <span class="label">Today</span>
             <strong>{{ stats.today }}</strong>
-            <div class="foot">Yesterday: {{ stats.yesterday }}</div>
+            <div class="foot">Yesterday: {{ stats.yesterday }}{% if stats.today_detail.first %}. First violation at {{ stats.today_detail.first }}, latest at {{ stats.today_detail.last }}{% endif %}</div>
         </div>
         <div class="panel kpi" style="--accent: {{ stats.top_type.color if stats.top_type else 'var(--brass)' }}">
             <span class="label">Most frequent violation</span>
@@ -249,6 +273,40 @@
                 {% endfor %}
             </ul>
             {% else %}<p class="empty">No violations recorded yet.</p>{% endif %}
+        </div>
+
+        <div class="panel wide">
+            <h2>Violations by shift</h2>
+            <p class="sub">Last {{ stats.days }} days, grouped by work shift with the most frequent violations in each. {% if current_user.role == 'Admin' %}<a href="{{ url_for('shifts_page') }}">Change shift times</a>{% else %}Shift times are set by the admin.{% endif %}</p>
+            {% if stats.total %}
+            {% for item in stats.shifts %}
+            <div class="shift">
+                <div class="shift-head">
+                    <b>{{ item.name }}</b><span class="when">{{ item.hours }}</span>
+                    {% if item.current %}<span class="now">Now</span>{% endif %}
+                    <b class="count">{{ item.value }} ({{ item.share }}%)</b>
+                </div>
+                <div class="bar"><i style="width: {{ item.share }}%; background: {{ item.color }}"></i></div>
+                <p class="top">{% if item.top %}Most frequent: {% for t in item.top %}{{ t.label }} ({{ t.value }}){{ ', ' if not loop.last }}{% endfor %}{% else %}No violations in this shift.{% endif %}</p>
+            </div>
+            {% endfor %}
+            {% else %}<p class="empty">No violations in this period.</p>{% endif %}
+        </div>
+
+        <div class="panel">
+            <h2>Today's timeline{% if stats.shift %}, {{ stats.shift }} shift{% endif %}</h2>
+            {% if stats.today_detail.first %}
+            <p class="sub">First violation at <b>{{ stats.today_detail.first }}</b>{% if stats.today_detail.first_shift %} ({{ stats.today_detail.first_shift }} shift){% endif %}, latest at <b>{{ stats.today_detail.last }}</b>.</p>
+            <div class="hours" role="img" aria-label="Violations today by hour">
+                {% for value in stats.today_detail.hours %}
+                <i {% if value %}class="on" style="height: {{ (value / stats.today_detail.max_hour * 100) | round | int }}%"{% endif %} title="{{ '%02d' % loop.index0 }}:00, {{ value }} violation(s)"></i>
+                {% endfor %}
+            </div>
+            <div class="hours-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+            {% for item in stats.today_detail.shifts %}
+            <div class="split"><span><i style="background: {{ item.color }}"></i>{{ item.name }} shift</span><b>{{ item.value }}</b></div>
+            {% endfor %}
+            {% else %}<p class="empty">No violations today yet.</p>{% endif %}
         </div>
     </section>
     {% else %}

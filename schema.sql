@@ -168,3 +168,20 @@ SELECT 'No Goggles', 'PPE', 'Medium' FROM DUAL
 WHERE NOT EXISTS (
     SELECT 1 FROM violation_types WHERE type_name = 'No Goggles'
 );
+
+
+CREATE TABLE IF NOT EXISTS shifts (
+    shift_id INT AUTO_INCREMENT PRIMARY KEY,
+    shift_name VARCHAR(40) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    UNIQUE KEY uq_shift_name (shift_name)
+);
+
+INSERT INTO shifts (shift_name, start_time, end_time)
+SELECT * FROM (
+    SELECT 'Morning' AS shift_name, '06:00:00' AS start_time, '14:00:00' AS end_time
+    UNION ALL SELECT 'Afternoon', '14:00:00', '22:00:00'
+    UNION ALL SELECT 'Night', '22:00:00', '06:00:00'
+) AS defaults
+WHERE NOT EXISTS (SELECT 1 FROM shifts);
