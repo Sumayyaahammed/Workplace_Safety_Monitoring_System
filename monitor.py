@@ -341,7 +341,37 @@ def get_wrist_points(frame, pose_model, confidence_threshold=0.5):
     return wrists
 
 
-def main(camera_id=None, on_frame=None, stop_event=None):
+def draw_selected(frame, word, zones, detections, violations):
+    """Draw only the warning chosen on the monitoring page."""
+    view = frame.copy()
+
+    if word in ("hand", "restricted", "zone"):
+        draw_zones(view, zones)
+
+    if word in ("helmet", "vest"):
+        for detection in detections:
+            name = detection["class_name"].lower()
+            if name.startswith("no") and word in name:
+                box = detection["bbox"]
+                cv2.rectangle(
+                    view,
+                    (int(box["x1"]), int(box["y1"])),
+                    (int(box["x2"]), int(box["y2"])),
+                    (0, 0, 255),
+                    2,
+                )
+
+    names = sorted({item["violation_type"] for item in violations})
+    matches = [name for name in names if word in name.lower()]
+
+    for index, name in enumerate(matches):
+        cv2.putText(view, "WARNING: " + name, (20, 40 + index * 35),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+
+    return view
+
+
+def main(camera_id=None, on_frame=None, stop_event=None, get_filter=None):
     print("\n======================================")
     print(" AI WORKPLACE SAFETY MONITORING SYSTEM")
     print("======================================")
@@ -546,6 +576,7 @@ def main(camera_id=None, on_frame=None, stop_event=None):
             height, width = frame.shape[:2]
 
             # Step 1: Detect objects.
+            clean_frame = frame.copy()
             annotated_frame, detections = processor.process_frame(frame)
 
             # Step 2: Draw person foot positions.
@@ -792,7 +823,12 @@ def main(camera_id=None, on_frame=None, stop_event=None):
 
             # Step 6: Display monitoring window.
             if on_frame is not None:
-                on_frame(annotated_frame)
+                word = get_filter() if get_filter else ""
+                if word:
+                    on_frame(draw_selected(
+                        clean_frame, word, zones, detections, violations))
+                else:
+                    on_frame(annotated_frame)
             else:
                 cv2.imshow("AI Workplace Safety Monitoring", annotated_frame)
 

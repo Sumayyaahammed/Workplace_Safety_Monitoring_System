@@ -12,7 +12,7 @@ monitoring_bp = Blueprint("monitoring", __name__, url_prefix="/monitoring")
 
 lock = threading.Lock()
 state = {"thread": None, "stop": None, "camera_id": None,
-         "frame": None, "count": 0, "error": None}
+         "frame": None, "count": 0, "error": None, "filter": ""}
 
 
 def is_running():
@@ -31,7 +31,8 @@ def worker(camera_id, stop):
     try:
         from monitor import main  # loaded only when monitoring starts
 
-        main(camera_id, on_frame=save_frame, stop_event=stop)
+        main(camera_id, on_frame=save_frame, stop_event=stop,
+             get_filter=lambda: state["filter"])
 
         if state["frame"] is None and not stop.is_set():
             state["error"] = "No video received. Check the VS Code terminal."
@@ -110,6 +111,8 @@ def feed():
 @login_required
 def status():
     alerts = []
+    word = request.args.get("type", "")
+    state["filter"] = word
 
     if state["camera_id"] is not None:
         rows = query(
@@ -117,11 +120,11 @@ def status():
             SELECT t.type_name, v.detected_at
             FROM violations AS v
             JOIN violation_types AS t ON v.type_id = t.type_id
-            WHERE v.camera_id = %s
+            WHERE v.camera_id = %s AND t.type_name LIKE %s
             ORDER BY v.detected_at DESC
             LIMIT 5
             """,
-            (state["camera_id"],),
+            (state["camera_id"], f"%{word}%"),
         )
         alerts = [f'{row["detected_at"]}  {row["type_name"]}' for row in rows]
 

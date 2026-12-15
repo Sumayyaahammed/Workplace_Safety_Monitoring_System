@@ -36,28 +36,126 @@
 
     <div class="panel">
         <p>Status: <strong id="status">Checking...</strong></p>
+        <select id="filter" aria-label="Filter warnings">
+            <option value="">All warnings</option>
+            <option value="helmet">Helmet</option>
+            <option value="vest">Vest</option>
+            <option value="glove">Gloves</option>
+            <option value="boot">Boots</option>
+            <option value="goggle">Goggles</option>
+            <option value="zone">All zone warnings</option>
+            <option value="hand">Hand in danger zone</option>
+            <option value="restricted">Restricted zone</option>
+            <option value="guard">Machine guard</option>
+        </select>
+        <p id="alerts" style="color:red; font-weight:bold; font-size:1.5rem"></p>
         <img id="feed" alt="Live camera feed" {% if running %}src="{{ url_for('monitoring.feed') }}"{% endif %}>
+        <canvas id="player" style="display:none; max-width:100%"></canvas>
+        <div class="controls">
+            <button type="button" id="play">Pause</button>
+            <button type="button" id="live">Back to live</button>
+            <input type="range" id="seek" min="0" max="0" value="0" aria-label="Replay position">
+            <select id="speed" aria-label="Playback speed">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+            </select>
+        </div>
     </div>
 
-    <div class="panel">
-        <h3>Latest violations for this camera</h3>
-        <ul id="alerts"></ul>
-    </div>
 </main>
 <script>
-async function refresh() {
-    try {
-        const data = await (await fetch("{{ url_for('monitoring.status') }}")).json();
-        document.getElementById("status").textContent = data.text;
-        document.getElementById("alerts").replaceChildren(...data.alerts.map(text => {
-            const item = document.createElement("li");
-            item.textContent = text;
-            return item;
-        }));
-    } catch (error) {
-        document.getElementById("status").textContent = "Cannot reach the server";
+const $ = id => document.getElementById(id);
+
+let poll = null;
+$("filter").value = localStorage.getItem("warningFilter") || "";
+$("filter").addEventListener("change", () => {
+    localStorage.setItem("warningFilter", $("filter").value);
+    $("alerts").textContent = "";
+    refresh();
+});
+
+// Playback: keeps about the last 30 seconds in this browser tab
+const FRAME_MS = 200, MAX_FRAMES = 150;
+const frames = [];
+const grab = document.createElement("canvas");
+let mode = "live", timer = null;
+
+setInterval(() => {
+    const feed = $("feed");
+    if (mode !== "live" || !feed.naturalWidth) return;
+    grab.width = Math.min(feed.naturalWidth, 960);
+    grab.height = feed.naturalHeight * grab.width / feed.naturalWidth;
+    grab.getContext("2d").drawImage(feed, 0, 0, grab.width, grab.height);
+    frames.push(grab.toDataURL("image/jpeg", 0.6));
+    if (frames.length > MAX_FRAMES) frames.shift();
+    $("seek").max = $("seek").value = frames.length - 1;
+}, FRAME_MS);
+
+function showFrame(index) {
+    const image = new Image();
+    image.onload = () => {
+        $("player").width = image.width;
+        $("player").height = image.height;
+        $("player").getContext("2d").drawImage(image, 0, 0);
+    };
+    image.src = frames[index];
+    $("seek").value = index;
+}
+
+function setMode(next) {
+    clearTimeout(timer);
+    mode = next;
+    $("feed").style.display = next === "live" ? "" : "none";
+    $("player").style.display = next === "live" ? "none" : "block";
+    $("play").textContent = next === "paused" ? "Play" : "Pause";
+}
+
+function play() {
+    const index = Number($("seek").value);
+    showFrame(index);
+    if (index >= frames.length - 1) return setMode("paused");
+    timer = setTimeout(() => {
+        $("seek").value = index + 1;
+        play();
+    }, FRAME_MS / Number($("speed").value));
+}
+
+$("play").addEventListener("click", () => {
+    if (!frames.length) return;
+    if (mode !== "paused") {
+        setMode("paused");
+        showFrame(Number($("seek").value));
+    } else {
+        if (Number($("seek").value) >= frames.length - 1) $("seek").value = 0;
+        setMode("playing");
+        play();
     }
-    setTimeout(refresh, 2000);
+});
+$("seek").addEventListener("input", () => {
+    if (!frames.length) return;
+    setMode("paused");
+    showFrame(Number($("seek").value));
+});
+$("live").addEventListener("click", () => {
+    setMode("live");
+    $("seek").value = $("seek").max;
+});
+
+async function refresh() {
+    clearTimeout(poll);
+    const word = $("filter").value;
+    try {
+        const url = "{{ url_for('monitoring.status') }}?type=" + encodeURIComponent(word);
+        const data = await (await fetch(url)).json();
+        if (word !== $("filter").value) return;
+        $("status").textContent = data.text;
+        $("alerts").textContent = data.alerts[0] || "";
+    } catch (error) {
+        $("status").textContent = "Cannot reach the server";
+    }
+    clearTimeout(poll);
+    poll = setTimeout(refresh, 2000);
 }
 refresh();
 </script>

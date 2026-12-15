@@ -162,6 +162,12 @@
 
     if (window.io) {
         io().on("violation_alert", data => {
+            // On the live monitoring page, show only the selected warning.
+            if (location.pathname.startsWith("/monitoring")) {
+                let word = "";
+                try { word = localStorage.getItem("warningFilter") || ""; } catch (e) {}
+                if (word && !String(data.type).toLowerCase().includes(word)) return;
+            }
             show(data);
             beep(kindOf(data.type));
         });
